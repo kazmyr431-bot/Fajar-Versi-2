@@ -1,0 +1,86 @@
+name: Toloou Documentation Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "سنت و اصول حاکم بر Toloou.md"
+      - "قابلیت های لازم آینده.md"
+      - ".github/workflows/documentation-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate project documents
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate UTF-8, document structure, and roadmap state
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          required = [
+              Path("سنت و اصول حاکم بر Toloou.md"),
+              Path("قابلیت های لازم آینده.md"),
+          ]
+          errors = []
+          docs = {}
+
+          for path in required:
+              if not path.is_file():
+                  errors.append(f"Missing required document: {path}")
+                  continue
+              raw = path.read_bytes()
+              try:
+                  content = raw.decode("utf-8")
+              except UnicodeDecodeError as exc:
+                  errors.append(f"{path}: invalid UTF-8: {exc}")
+                  continue
+              if not content.endswith("\n"):
+                  errors.append(f"{path}: missing final newline")
+              docs[path.name] = content
+
+          roadmap_name = "قابلیت های لازم آینده.md"
+          if roadmap_name in docs:
+              roadmap = docs[roadmap_name]
+              h1 = re.findall(r"^# .+$", roadmap, flags=re.MULTILINE)
+              duplicates = sorted({heading for heading in h1 if h1.count(heading) > 1})
+              if duplicates:
+                  errors.append("Duplicate H1 headings: " + "; ".join(duplicates))
+
+              stages = re.findall(r"^### مرحله [0-9]+\.[0-9]+ — .+$", roadmap, flags=re.MULTILINE)
+              if len(stages) != 55:
+                  errors.append(f"Expected 55 roadmap stages, found {len(stages)}")
+
+              active = re.findall(r"^\*\*وضعیت:\*\* در حال اجرا\s*$", roadmap, flags=re.MULTILINE)
+              if len(active) != 1:
+                  errors.append(f"Expected exactly one active stage, found {len(active)}")
+
+              if "سند نقشه راه جداگانه قرار می‌گیرد" in roadmap:
+                  errors.append("Stale reference to a separate roadmap document remains")
+
+              if "## ۱۹. دفتر شواهد و تاریخچه اجرایی" not in roadmap:
+                  errors.append("Durable evidence log is missing")
+
+          principles_name = "سنت و اصول حاکم بر Toloou.md"
+          if principles_name in docs and "## ۱۰. کنترل نسخه و نگهداری اسناد" not in docs[principles_name]:
+              errors.append("Document version-control policy is missing")
+
+          if errors:
+              print("\n".join(f"ERROR: {item}" for item in errors))
+              sys.exit(1)
+
+          print("PASS: both canonical documents are valid UTF-8 and newline-terminated")
+          print("PASS: no duplicate H1 headings")
+          print("PASS: exactly 55 roadmap stages and one active stage")
+          print("PASS: document governance and evidence-log sections are present")
+          PY
