@@ -57,7 +57,7 @@ jobs:
               if duplicates:
                   errors.append("Duplicate H1 headings: " + "; ".join(duplicates))
 
-              stages = re.findall(r"^### مرحله [0-9]+\.[0-9]+ — .+$", roadmap, flags=re.MULTILINE)
+              stages = re.findall(r"^### مرحله [0-9۰-۹]+\.[0-9۰-۹]+ — .+$", roadmap, flags=re.MULTILINE)
               if len(stages) != 55:
                   errors.append(f"Expected 55 roadmap stages, found {len(stages)}")
 
