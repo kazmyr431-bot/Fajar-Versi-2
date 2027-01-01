@@ -120,7 +120,7 @@ jobs:
 
           if "roadmap" in docs:
               roadmap = docs["roadmap"]
-              cap_ids = re.findall(r"^\\*\\*شناسه قابلیت:\\*\\*\\s*(CAP-[0-9]{2})\\s*$", roadmap, re.MULTILINE)
+              cap_ids = re.findall(r"^\*\*شناسه قابلیت:\*\*\s*(CAP-[0-9]{2})\s*$", roadmap, re.MULTILINE)
               if len(cap_ids) != 33 or len(set(cap_ids)) != 33:
                   errors.append(f"Expected 33 unique capability IDs, found {len(set(cap_ids))} across {len(cap_ids)} declarations")
               if "### ۳۲.۱ ماتریس مالکیت و ردیابی ۳۳ حوزه" not in roadmap:
