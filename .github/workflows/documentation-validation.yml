@@ -28,59 +28,103 @@ jobs:
           import re
           import sys
 
-          required = [
-              Path("سنت و اصول حاکم بر Toloou.md"),
-              Path("قابلیت های لازم آینده.md"),
-          ]
           errors = []
+          required = {
+              "principles": Path("سنت و اصول حاکم بر Toloou.md"),
+              "roadmap": Path("قابلیت های لازم آینده.md"),
+          }
           docs = {}
 
-          for path in required:
+          for key, path in required.items():
               if not path.is_file():
-                  errors.append(f"Missing required document: {path}")
+                  errors.append(f"Missing canonical document: {path}")
                   continue
               raw = path.read_bytes()
               try:
-                  content = raw.decode("utf-8")
+                  docs[key] = raw.decode("utf-8")
               except UnicodeDecodeError as exc:
                   errors.append(f"{path}: invalid UTF-8: {exc}")
                   continue
-              if not content.endswith("\n"):
+              if not raw.endswith(b"\\n"):
                   errors.append(f"{path}: missing final newline")
-              docs[path.name] = content
 
-          roadmap_name = "قابلیت های لازم آینده.md"
-          if roadmap_name in docs:
-              roadmap = docs[roadmap_name]
+          if "roadmap" in docs:
+              roadmap = docs["roadmap"]
               h1 = re.findall(r"^# .+$", roadmap, flags=re.MULTILINE)
-              duplicates = sorted({heading for heading in h1 if h1.count(heading) > 1})
-              if duplicates:
-                  errors.append("Duplicate H1 headings: " + "; ".join(duplicates))
+              if len(h1) != len(set(h1)):
+                  errors.append("Duplicate H1 headings found")
 
-              stages = re.findall(r"^### مرحله [0-9۰-۹]+\.[0-9۰-۹]+ — .+$", roadmap, flags=re.MULTILINE)
-              if len(stages) != 55:
-                  errors.append(f"Expected 55 roadmap stages, found {len(stages)}")
+              stage_pattern = re.compile(
+                  r"^### مرحله ([0-9۰-۹]+\\.[0-9۰-۹]+) — .+$", re.MULTILINE
+              )
+              stage_matches = list(stage_pattern.finditer(roadmap))
+              stage_ids = [m.group(1) for m in stage_matches]
+              if not stage_ids:
+                  errors.append("No roadmap stages found")
+              if len(stage_ids) != len(set(stage_ids)):
+                  errors.append("Duplicate roadmap stage IDs found")
 
-              active = re.findall(r"^\*\*وضعیت:\*\* در حال اجرا\s*$", roadmap, flags=re.MULTILINE)
-              if len(active) != 1:
-                  errors.append(f"Expected exactly one active stage, found {len(active)}")
+              allowed = {
+                  "در انتظار", "آماده شروع", "در حال اجرا", "مسدود",
+                  "پیاده‌سازی‌شده", "در آزمون و بازبینی",
+                  "تأیید و تکمیل‌شده", "بازگشایی‌شده",
+              }
+              counts = {status: 0 for status in allowed}
+              for index, match in enumerate(stage_matches):
+                  start = match.start()
+                  end = stage_matches[index + 1].start() if index + 1 < len(stage_matches) else len(roadmap)
+                  block = roadmap[start:end]
+                  found = re.findall(r"^\\*\\*وضعیت:\\*\\*\\s*(.+?)\\s*$", block, re.MULTILINE)
+                  if len(found) != 1:
+                      errors.append(f"Stage {match.group(1)} must have exactly one status")
+                  elif found[0] not in allowed:
+                      errors.append(f"Stage {match.group(1)} has unknown status: {found[0]}")
+                  else:
+                      counts[found[0]] += 1
+                  for field in ("**شواهد/Commit/CI:**", "**یادداشت:**"):
+                      if field not in block:
+                          errors.append(f"Stage {match.group(1)} is missing {field}")
 
-              if "سند نقشه راه جداگانه قرار می‌گیرد" in roadmap:
-                  errors.append("Stale reference to a separate roadmap document remains")
-
+              if counts["در حال اجرا"] > 1:
+                  errors.append(f"More than one active stage: {counts['در حال اجرا']}")
+              if sum(counts.values()) != len(stage_ids):
+                  errors.append("Not all stages have exactly one recognized status")
               if "## ۱۹. دفتر شواهد و تاریخچه اجرایی" not in roadmap:
                   errors.append("Durable evidence log is missing")
 
-          principles_name = "سنت و اصول حاکم بر Toloou.md"
-          if principles_name in docs and "## ۱۰. کنترل نسخه و نگهداری اسناد" not in docs[principles_name]:
-              errors.append("Document version-control policy is missing")
+              # The central dashboard must agree with the live stage statuses.
+              total_match = re.search(
+                  r"\\| \\*\\*مجموع\\*\\* \\| \\*\\*(\\d+)\\*\\* \\| \\*\\*(\\d+)\\*\\* \\| ([^|]+) \\|",
+                  roadmap,
+              )
+              if not total_match:
+                  errors.append("Central progress total row is missing or malformed")
+              else:
+                  total = int(total_match.group(1))
+                  completed = int(total_match.group(2))
+                  if total != len(stage_ids):
+                      errors.append(f"Dashboard total {total} does not match {len(stage_ids)} stage headings")
+                  if completed != counts["تأیید و تکمیل‌شده"]:
+                      errors.append("Dashboard completed count does not match accepted stage statuses")
+                  dashboard_state = total_match.group(3).strip()
+                  expected_state = "در حال اجرا" if counts["در حال اجرا"] else (
+                      "در انتظار" if counts["در انتظار"] == len(stage_ids) else "در جریان"
+                  )
+                  if dashboard_state != expected_state:
+                      errors.append(f"Dashboard state '{dashboard_state}' does not match stage state '{expected_state}'")
+
+          if "principles" in docs:
+              principles = docs["principles"]
+              if "## ۱۰. کنترل نسخه و نگهداری اسناد" not in principles:
+                  errors.append("Document version-control policy is missing")
 
           if errors:
-              print("\n".join(f"ERROR: {item}" for item in errors))
+              print("\\n".join(f"ERROR: {item}" for item in errors))
               sys.exit(1)
 
-          print("PASS: both canonical documents are valid UTF-8 and newline-terminated")
-          print("PASS: no duplicate H1 headings")
-          print("PASS: exactly 55 roadmap stages and one active stage")
-          print("PASS: document governance and evidence-log sections are present")
-          PY
+          print("PASS: canonical documents are valid UTF-8 and newline-terminated")
+          print("PASS: roadmap stage IDs are unique and every stage has one valid status")
+          print("PASS: stage evidence and notes fields are present")
+          print("PASS: central dashboard totals and overall state match stage statuses")
+          print("PASS: governance and durable evidence-log sections are present")
+          PYY
