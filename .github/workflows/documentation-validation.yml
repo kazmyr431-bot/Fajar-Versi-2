@@ -106,7 +106,7 @@ jobs:
                       errors.append(f"Dashboard total {total} does not match {len(stage_ids)} stage headings")
                   if completed != counts["تأیید و تکمیل‌شده"]:
                       errors.append("Dashboard completed count does not match accepted stage statuses")
-                  dashboard_state = total_match.group(3).strip()
+                  dashboard_state = total_match.group(3).strip().strip("*").strip()
                   expected_state = "در حال اجرا" if counts["در حال اجرا"] else (
                       "در انتظار" if counts["در انتظار"] == len(stage_ids) else "در جریان"
                   )
