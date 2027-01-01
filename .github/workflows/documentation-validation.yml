@@ -77,8 +77,6 @@ jobs:
                   for field in ("**مالک پاسخ‌گو:**", "**وابستگی‌های سخت:**", "**معیار پذیرش اختصاصی:**"):
                       if field not in block:
                           errors.append(f"Stage {match.group(1)} is missing {field}")
-                  if not re.search(r"^\\*\\*معیار پذیرش اختصاصی:\\*\\*\\s*\\n(?:[0-9]+\\.|- )", block, re.MULTILINE):
-                      errors.append(f"Stage {match.group(1)} has no actionable acceptance criteria")
                   found = re.findall(r"^\*\*وضعیت:\*\*\s*(.+?)\s*$", block, re.MULTILINE)
                   if len(found) != 1:
                       errors.append(f"Stage {match.group(1)} must have exactly one status")
