@@ -45,7 +45,7 @@ jobs:
               except UnicodeDecodeError as exc:
                   errors.append(f"{path}: invalid UTF-8: {exc}")
                   continue
-              if not raw.endswith(b"\\n"):
+              if not raw.endswith(b"\n"):
                   errors.append(f"{path}: missing final newline")
 
           if "roadmap" in docs:
@@ -55,7 +55,7 @@ jobs:
                   errors.append("Duplicate H1 headings found")
 
               stage_pattern = re.compile(
-                  r"^### مرحله ([0-9۰-۹]+\\.[0-9۰-۹]+) — .+$", re.MULTILINE
+                  r"^### مرحله ([0-9۰-۹]+\.[0-9۰-۹]+) — .+$", re.MULTILINE
               )
               stage_matches = list(stage_pattern.finditer(roadmap))
               stage_ids = [m.group(1) for m in stage_matches]
@@ -74,7 +74,7 @@ jobs:
                   start = match.start()
                   end = stage_matches[index + 1].start() if index + 1 < len(stage_matches) else len(roadmap)
                   block = roadmap[start:end]
-                  found = re.findall(r"^\\*\\*وضعیت:\\*\\*\\s*(.+?)\\s*$", block, re.MULTILINE)
+                  found = re.findall(r"^\*\*وضعیت:\*\*\s*(.+?)\s*$", block, re.MULTILINE)
                   if len(found) != 1:
                       errors.append(f"Stage {match.group(1)} must have exactly one status")
                   elif found[0] not in allowed:
@@ -92,16 +92,16 @@ jobs:
               if "## ۱۹. دفتر شواهد و تاریخچه اجرایی" not in roadmap:
                   errors.append("Durable evidence log is missing")
 
-              # The central dashboard must agree with the live stage statuses.
+              digits = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
               total_match = re.search(
-                  r"\\| \\*\\*مجموع\\*\\* \\| \\*\\*(\\d+)\\*\\* \\| \\*\\*(\\d+)\\*\\* \\| ([^|]+) \\|",
-                  roadmap,
+                  r"^\| \*\*مجموع\*\* \| \*\*([0-9۰-۹]+)\*\* \| \*\*([0-9۰-۹]+)\*\* \| ([^|]+) \|$",
+                  roadmap, re.MULTILINE
               )
               if not total_match:
                   errors.append("Central progress total row is missing or malformed")
               else:
-                  total = int(total_match.group(1))
-                  completed = int(total_match.group(2))
+                  total = int(total_match.group(1).translate(digits))
+                  completed = int(total_match.group(2).translate(digits))
                   if total != len(stage_ids):
                       errors.append(f"Dashboard total {total} does not match {len(stage_ids)} stage headings")
                   if completed != counts["تأیید و تکمیل‌شده"]:
@@ -114,12 +114,11 @@ jobs:
                       errors.append(f"Dashboard state '{dashboard_state}' does not match stage state '{expected_state}'")
 
           if "principles" in docs:
-              principles = docs["principles"]
-              if "## ۱۰. کنترل نسخه و نگهداری اسناد" not in principles:
+              if "## ۱۰. کنترل نسخه و نگهداری اسناد" not in docs["principles"]:
                   errors.append("Document version-control policy is missing")
 
           if errors:
-              print("\\n".join(f"ERROR: {item}" for item in errors))
+              print("\n".join(f"ERROR: {item}" for item in errors))
               sys.exit(1)
 
           print("PASS: canonical documents are valid UTF-8 and newline-terminated")
@@ -127,4 +126,4 @@ jobs:
           print("PASS: stage evidence and notes fields are present")
           print("PASS: central dashboard totals and overall state match stage statuses")
           print("PASS: governance and durable evidence-log sections are present")
-          PYY
+          PY
